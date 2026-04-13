@@ -1,0 +1,164 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  RECEPTIONIST
+  TRAINER
+  ACCOUNTANT
+}
+
+enum MemberStatus {
+  ACTIVE
+  EXPIRED
+  FROZEN
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  ESEWA
+  KHALTI
+  FONEPAY
+  BANK_TRANSFER
+  CARD
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  DUE
+  REFUNDED
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      Role     @default(RECEPTIONIST)
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  assignedMembers Member[] @relation("TrainerMembers")
+  attendance      StaffAttendance[]
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  address   String
+  users     User[]
+  members   Member[]
+  products  Product[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Member {
+  id               String       @id @default(uuid())
+  membershipId     String       @unique // Manual ID / Barcode
+  name             String
+  email            String?
+  phone            String       @unique
+  photoUrl         String?
+  emergencyContact String?
+  medicalNotes     String?
+  goals            String?
+  status           MemberStatus @default(ACTIVE)
+  branchId         String
+  branch           Branch       @relation(fields: [branchId], references: [id])
+  trainerId        String?
+  trainer          User?        @relation("TrainerMembers", fields: [trainerId], references: [id])
+  
+  memberships      MemberMembership[]
+  attendance       Attendance[]
+  payments         Payment[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+}
+
+model Package {
+  id          String   @id @default(uuid())
+  name        String   // Monthly, Quarterly, etc.
+  duration    Int      // in days
+  price       Decimal  @db.Decimal(10, 2)
+  description String?
+  memberships MemberMembership[]
+}
+
+model MemberMembership {
+  id          String   @id @default(uuid())
+  memberId    String
+  member      Member   @relation(fields: [memberId], references: [id])
+  packageId   String
+  package     Package  @relation(fields: [packageId], references: [id])
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model Attendance {
+  id        String   @id @default(uuid())
+  memberId  String
+  member      Member   @relation(fields: [memberId], references: [id])
+  checkIn   DateTime @default(now())
+  checkOut  DateTime?
+  date      DateTime @default(now()) // For easy daily querying
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  memberId      String
+  member        Member        @relation(fields: [memberId], references: [id])
+  amount        Decimal       @db.Decimal(10, 2)
+  discount      Decimal?      @db.Decimal(10, 2)
+  method        PaymentMethod
+  status        PaymentStatus @default(PAID)
+  transactionId String?       @unique // Gateway reference
+  invoiceNumber String        @unique
+  createdAt     DateTime      @default(now())
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  category    String?
+  price       Decimal  @db.Decimal(10, 2)
+  costPrice   Decimal? @db.Decimal(10, 2)
+  stock       Int      @default(0)
+  minStockAlert Int    @default(5)
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  sales       Sale[]
+}
+
+model Sale {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  total     Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+}
+
+model StaffAttendance {
+  id      String   @id @default(uuid())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id])
+  date    DateTime @default(now())
+  checkIn DateTime @default(now())
+  checkOut DateTime?
+}
